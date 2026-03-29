@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>load_records() — step by step</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f4f0;
+    color: #1a1a1a;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+  .container {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e0ddd6;
+    padding: 2rem;
+    width: 100%;
+    max-width: 680px;
+  }
+  h1 {
+    font-size: 16px;
+    font-weight: 500;
+    color: #888;
+    margin-bottom: 1.5rem;
+    font-family: "Courier New", monospace;
+  }
+  .step-counter {
+    font-size: 12px;
+    color: #aaa;
+    margin-bottom: 1rem;
+  }
+  .code-block {
+    background: #f5f4f0;
+    border: 1px solid #e0ddd6;
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    margin-bottom: 1rem;
+    overflow-x: auto;
+  }
+  .code-line { color: #aaa; display: block; white-space: pre; }
+  .code-line.active {
+    color: #1a1a1a;
+    background: #fff3cd;
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+  .explanation {
+    background: #fff;
+    border: 1px solid #e0ddd6;
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .explanation-label {
+    font-size: 11px;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+  }
+  .explanation-text {
+    font-size: 15px;
+    color: #1a1a1a;
+    line-height: 1.6;
+  }
+  .state-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 1rem;
+  }
+  .state-card {
+    background: #f5f4f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .state-label {
+    font-size: 11px;
+    color: #aaa;
+    margin-bottom: 3px;
+  }
+  .state-value {
+    font-family: "Courier New", monospace;
+    font-size: 12px;
+    color: #1a1a1a;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .section-label {
+    font-size: 11px;
+    color: #aaa;
+    margin-bottom: 6px;
+  }
+  .row-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+  .pill {
+    font-family: "Courier New", monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid #e0ddd6;
+    color: #aaa;
+    background: #f5f4f0;
+  }
+  .pill.active { border-color: #90b4e8; color: #1a4d99; background: #e8f0fb; }
+  .pill.kept { border-color: #7ecda0; color: #1a6640; background: #e6f5ed; }
+  .pill.dropped { border-color: #e8a0a0; color: #8b1a1a; background: #faeaea; text-decoration: line-through; }
+  .log-box {
+    background: #f5f4f0;
+    border-left: 3px solid #90b4e8;
+    border-radius: 0 8px 8px 0;
+    padding: 8px 12px;
+    font-family: "Courier New", monospace;
+    font-size: 12px;
+    color: #1a4d99;
+    margin-bottom: 1.5rem;
+    min-height: 28px;
+    white-space: pre-line;
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+  button {
+    cursor: pointer;
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: 1px solid #e0ddd6;
+    background: #fff;
+    color: #1a1a1a;
+    font-size: 14px;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #f5f4f0; }
+  button:disabled { opacity: 0.3; cursor: default; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>load_records() — step by step</h1>
+  <div class="step-counter" id="step-counter">Step 1 of 12</div>
+
+  <div class="code-block" id="code-display"></div>
+
+  <div class="explanation">
+    <div class="explanation-label">What's happening</div>
+    <div class="explanation-text" id="explanation"></div>
+  </div>
+
+  <div class="state-grid">
+    <div class="state-card">
+      <div class="state-label">rows</div>
+      <div class="state-value" id="state-rows">—</div>
+    </div>
+    <div class="state-card">
+      <div class="state-label">kept</div>
+      <div class="state-value" id="state-kept">—</div>
+    </div>
+    <div class="state-card">
+      <div class="state-label">current row</div>
+      <div class="state-value" id="state-row">—</div>
+    </div>
+    <div class="state-card">
+      <div class="state-label">row.get("id", "") result</div>
+      <div class="state-value" id="state-get">—</div>
+    </div>
+  </div>
+
+  <div class="section-label">rows progress</div>
+  <div class="row-pills">
+    <div class="pill" id="pill-0">{"id": "A1"}</div>
+    <div class="pill" id="pill-1">{"id": ""}</div>
+    <div class="pill" id="pill-2">{"name": "no_id"}</div>
+  </div>
+
+  <div class="section-label">log output</div>
+  <div class="log-box" id="log-box"> </div>
+
+  <div class="btn-row">
+    <button id="btn-prev" onclick="move(-1)">← prev</button>
+    <button id="btn-next" onclick="move(1)">next →</button>
+  </div>
+</div>
+
+<script>
+const codeLines = [
+  "import logging",
+  "logging.basicConfig(level=logging.INFO)",
+  "",
+  "def load_records(rows):",
+  '    logging.info("Starting load. Input count:%s", len(rows))',
+  "    kept = []",
+  '    for row in rows:  # row = {"id": "A1"}',
+  '        if row.get("id", "") != "":  # "A1" != "" → True',
+  '            kept.append(row)  # kept = [{"id":"A1"}]',
+  '    for row in rows:  # row = {"id": ""}',
+  '        if row.get("id", "") != "":  # "" != "" → False',
+  '    for row in rows:  # row = {"name": "no_id"}',
+  '        if row.get("id", "") != "":  # fallback "" → False',
+  '    logging.info("Load complete. Kept:%s of%s", len(kept), len(rows))',
+  "    return kept"
+];
+
+const steps = [
+  { line: 0, explanation: "We import the logging module. This gives us access to the logging tools.", rows: "not set yet", kept: "not set yet", row: "—", get: "—", log: "", pills: [null, null, null] },
+  { line: 1, explanation: "basicConfig turns logging on. level=logging.INFO means: show INFO messages and anything more serious (WARNING, ERROR).", rows: "not set yet", kept: "not set yet", row: "—", get: "—", log: "", pills: [null, null, null] },
+  { line: 4, explanation: 'logging.info logs our first message. len(rows) = 3. The %s gets replaced with 3. Message tagged INFO — basicConfig says show it.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: "not set yet", row: "—", get: "—", log: "INFO:root:Starting load. Input count: 3", pills: [null, null, null] },
+  { line: 5, explanation: "kept = [] creates an empty list. This is where we will collect valid rows.", rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: "[]", row: "—", get: "—", log: "INFO:root:Starting load. Input count: 3", pills: [null, null, null] },
+  { line: 6, explanation: 'Loop starts. First iteration. row is now {"id": "A1"}.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: "[]", row: '{"id": "A1"}', get: "—", log: "INFO:root:Starting load. Input count: 3", pills: ["active", null, null] },
+  { line: 7, explanation: 'row.get("id", "") looks for key "id" in {"id": "A1"}. Found it — returns "A1". Then "A1" != "" is True. Condition passes.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: "[]", row: '{"id": "A1"}', get: '"A1" → "A1" != "" → True', log: "INFO:root:Starting load. Input count: 3", pills: ["active", null, null] },
+  { line: 8, explanation: 'Condition was True so we append. kept now holds this row.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: '{"id": "A1"}', get: '"A1" → True', log: "INFO:root:Starting load. Input count: 3", pills: ["kept", null, null] },
+  { line: 9, explanation: 'Second iteration. row is now {"id": ""}.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: '{"id": ""}', get: "—", log: "INFO:root:Starting load. Input count: 3", pills: ["kept", "active", null] },
+  { line: 10, explanation: 'row.get("id", "") finds key "id" — returns "". Then "" != "" is False. Condition fails. Row is skipped.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: '{"id": ""}', get: '"" → "" != "" → False', log: "INFO:root:Starting load. Input count: 3", pills: ["kept", "dropped", null] },
+  { line: 11, explanation: 'Third iteration. row is now {"name": "no_id"}. No "id" key at all.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: '{"name": "no_id"}', get: "—", log: "INFO:root:Starting load. Input count: 3", pills: ["kept", "dropped", "active"] },
+  { line: 12, explanation: 'row.get("id", "") — key "id" does not exist. Fallback kicks in, returns "". Then "" != "" is False. Row skipped.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: '{"name": "no_id"}', get: 'no key → fallback "" → False', log: "INFO:root:Starting load. Input count: 3", pills: ["kept", "dropped", "dropped"] },
+  { line: 13, explanation: 'Loop done. We log the summary. len(kept)=1, len(rows)=3. Two %s placeholders filled in order.', rows: '[{"id":"A1"}, {"id":""}, {"name":"no_id"}]', kept: '[{"id":"A1"}]', row: "—", get: "—", log: "INFO:root:Starting load. Input count: 3\nINFO:root:Load complete. Kept: 1 of 3", pills: ["kept", "dropped", "dropped"] }
+];
+
+let current = 0;
+
+function render() {
+  const s = steps[current];
+  document.getElementById("step-counter").textContent = `Step ${current + 1} of ${steps.length}`;
+
+  const html = codeLines.map((line, i) => {
+    if (line === "") return '<span class="code-line"> </span>';
+    const cls = i === s.line ? "code-line active" : "code-line";
+    const escaped = line.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    return `<span class="${cls}">${escaped}</span>`;
+  }).join("\n");
+  document.getElementById("code-display").innerHTML = html;
+
+  document.getElementById("explanation").textContent = s.explanation;
+  document.getElementById("state-rows").textContent = s.rows;
+  document.getElementById("state-kept").textContent = s.kept;
+  document.getElementById("state-row").textContent = s.row;
+  document.getElementById("state-get").textContent = s.get;
+  document.getElementById("log-box").textContent = s.log || " ";
+
+  [0, 1, 2].forEach(i => {
+    const el = document.getElementById(`pill-${i}`);
+    el.className = s.pills[i] ? `pill ${s.pills[i]}` : "pill";
+  });
+
+  document.getElementById("btn-prev").disabled = current === 0;
+  document.getElementById("btn-next").disabled = current === steps.length - 1;
+}
+
+function move(dir) {
+  current = Math.max(0, Math.min(steps.length - 1, current + dir));
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>breakpoint() and pdb — step by step</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f4f0;
+    color: #1a1a1a;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+  .container {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e0ddd6;
+    padding: 2rem;
+    width: 100%;
+    max-width: 680px;
+  }
+  h1 {
+    font-size: 16px;
+    font-weight: 500;
+    color: #888;
+    margin-bottom: 1.5rem;
+    font-family: "Courier New", monospace;
+  }
+  .step-counter { font-size: 12px; color: #aaa; margin-bottom: 0.5rem; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 10px;
+    border-radius: 20px;
+    margin-bottom: 1rem;
+    font-weight: 500;
+  }
+  .badge.running  { background: #e6f5ed; color: #1a6640; border: 1px solid #7ecda0; }
+  .badge.paused   { background: #fff8e1; color: #7a5c00; border: 1px solid #f0c040; }
+  .badge.crashed  { background: #faeaea; color: #8b1a1a; border: 1px solid #e87070; }
+  .badge.done     { background: #e8f0fb; color: #1a4d99; border: 1px solid #90b4e8; }
+  .code-block {
+    background: #f5f4f0;
+    border: 1px solid #e0ddd6;
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    margin-bottom: 1rem;
+    overflow-x: auto;
+  }
+  .code-line { color: #aaa; display: block; white-space: pre; }
+  .code-line.active  { color: #1a1a1a; background: #fff3cd; border-radius: 3px; padding: 0 4px; }
+  .code-line.crashed { color: #8b1a1a; background: #faeaea; border-radius: 3px; padding: 0 4px; }
+  .explanation {
+    background: #fff;
+    border: 1px solid #e0ddd6;
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .explanation-label { font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .explanation-text  { font-size: 15px; color: #1a1a1a; line-height: 1.6; white-space: pre-line; }
+  .state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+  .state-card { background: #f5f4f0; border-radius: 8px; padding: 10px 12px; }
+  .state-label { font-size: 11px; color: #aaa; margin-bottom: 3px; }
+  .state-value { font-family: "Courier New", monospace; font-size: 12px; color: #1a1a1a; font-weight: 600; word-break: break-all; }
+  .section-label { font-size: 11px; color: #aaa; margin-bottom: 6px; }
+  .pdb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 1rem; }
+  .pdb-cmd { background: #f5f4f0; border: 1px solid #e0ddd6; border-radius: 8px; padding: 6px 8px; text-align: center; }
+  .pdb-cmd .cmd  { font-family: "Courier New", monospace; font-size: 12px; font-weight: 600; color: #1a1a1a; }
+  .pdb-cmd .desc { font-size: 11px; color: #aaa; margin-top: 2px; }
+  .pdb-cmd.active-cmd { border-color: #f0c040; background: #fff8e1; }
+  .terminal {
+    background: #1a1a1a;
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: "Courier New", monospace;
+    font-size: 13px;
+    margin-bottom: 1.5rem;
+    min-height: 48px;
+    white-space: pre-line;
+    line-height: 1.8;
+  }
+  .terminal-line         { color: #888; display: block; }
+  .terminal-line.prompt  { color: #7ecda0; }
+  .terminal-line.output  { color: #e8e8e8; }
+  .terminal-line.error   { color: #e87070; }
+  .btn-row { display: flex; gap: 8px; }
+  button {
+    cursor: pointer;
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: 1px solid #e0ddd6;
+    background: #fff;
+    color: #1a1a1a;
+    font-size: 14px;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #f5f4f0; }
+  button:disabled { opacity: 0.3; cursor: default; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>breakpoint() and pdb — step by step</h1>
+  <div class="step-counter" id="step-counter">Step 1 of 10</div>
+  <div class="badge running" id="status-badge">running</div>
+
+  <div class="code-block" id="code-display"></div>
+
+  <div class="explanation">
+    <div class="explanation-label">What's happening</div>
+    <div class="explanation-text" id="explanation"></div>
+  </div>
+
+  <div class="state-grid">
+    <div class="state-card">
+      <div class="state-label">email (input)</div>
+      <div class="state-value" id="state-email">—</div>
+    </div>
+    <div class="state-card">
+      <div class="state-label">parts</div>
+      <div class="state-value" id="state-parts">—</div>
+    </div>
+  </div>
+
+  <div class="section-label">pdb commands</div>
+  <div class="pdb-grid">
+    <div class="pdb-cmd" id="cmd-p"><div class="cmd">p parts</div><div class="desc">print value</div></div>
+    <div class="pdb-cmd" id="cmd-n"><div class="cmd">n</div><div class="desc">next line</div></div>
+    <div class="pdb-cmd" id="cmd-c"><div class="cmd">c</div><div class="desc">continue</div></div>
+    <div class="pdb-cmd" id="cmd-q"><div class="cmd">q</div><div class="desc">quit</div></div>
+  </div>
+
+  <div class="section-label">terminal</div>
+  <div class="terminal" id="terminal"></div>
+
+  <div class="btn-row">
+    <button id="btn-prev" onclick="move(-1)">← prev</button>
+    <button id="btn-next" onclick="move(1)">next →</button>
+  </div>
+</div>
+
+<script>
+const codeLines = [
+  "def get_domain(email):",
+  '    parts = email.split("@")',
+  "    breakpoint()                    # pauses HERE",
+  "    return parts[1].lower()         # suspicious line",
+  "",
+  'get_domain("no-at-sign")'
+];
+
+const steps = [
+  { line: 5, crashLine: null, explanation: 'We call get_domain("no-at-sign"). Python starts executing the function.', email: '"no-at-sign"', parts: "—", terminal: [], status: "running", activeCmd: null },
+  { line: 1, crashLine: null, explanation: 'email.split("@") runs. "no-at-sign" has no "@" — split returns the whole string as a single-item list.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [], status: "running", activeCmd: null },
+  { line: 2, crashLine: null, explanation: 'Python hits breakpoint(). The program FREEZES here. It does not move to the next line. You are now inside pdb — the debugger.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "> get_domain() line 3" }, { cls: "prompt", text: "(Pdb) _" }], status: "paused", activeCmd: null },
+  { line: 2, crashLine: null, explanation: 'You type: p parts\npdb prints the current value of parts. You can see it right now, before running the next line. This is the whole point — inspect state while frozen.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "> get_domain() line 3" }, { cls: "prompt", text: "(Pdb) p parts" }, { cls: "output", text: "['no-at-sign']" }, { cls: "prompt", text: "(Pdb) _" }], status: "paused", activeCmd: "cmd-p" },
+  { line: 2, crashLine: null, explanation: 'parts = ["no-at-sign"]. That list has only 1 item — at index 0. There is no index 1. The next line tries parts[1] — that will crash. You spotted the bug BEFORE it happened.', email: '"no-at-sign"', parts: '["no-at-sign"]  ← length 1, no index 1', terminal: [{ cls: "output", text: "> get_domain() line 3" }, { cls: "prompt", text: "(Pdb) p parts" }, { cls: "output", text: "['no-at-sign']" }, { cls: "error", text: "⚠ length 1 — parts[1] will crash" }, { cls: "prompt", text: "(Pdb) _" }], status: "paused", activeCmd: "cmd-p" },
+  { line: 2, crashLine: null, explanation: 'You type: n (next). pdb executes the next line and pauses again. You are stepping through the code one line at a time — like frame-by-frame on a video.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "> get_domain() line 3" }, { cls: "prompt", text: "(Pdb) n" }, { cls: "output", text: "> executing: return parts[1].lower()" }, { cls: "prompt", text: "(Pdb) _" }], status: "paused", activeCmd: "cmd-n" },
+  { line: 3, crashLine: 3, explanation: 'parts[1] tries to access index 1 of ["no-at-sign"]. That index does not exist. Python raises an IndexError. The program crashes.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "prompt", text: "(Pdb) n" }, { cls: "error", text: "IndexError: list index out of range" }, { cls: "error", text: "  parts[1] — list only has 1 item (index 0)" }], status: "crashed", activeCmd: null },
+  { line: 2, crashLine: null, explanation: 'Now you understand why. The input had no "@". Use c to continue past breakpoint when there is no crash, or q to quit the debugger entirely.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "The bug: email had no '@'" }, { cls: "output", text: "Fix: check len(parts) >= 2 first" }, { cls: "prompt", text: "(Pdb) q" }], status: "paused", activeCmd: "cmd-q" },
+  { line: 2, crashLine: null, explanation: 'Why put breakpoint() BEFORE the suspicious line and not after?\n\nBecause if it crashes, you never reach the line after. You need to freeze the program while it is still alive — before the crash.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "breakpoint() BEFORE suspicious line ✓" }, { cls: "error", text: "breakpoint() AFTER suspicious line ✗" }, { cls: "error", text: "  crash happens first — you never reach it" }], status: "paused", activeCmd: null },
+  { line: 1, crashLine: null, explanation: 'The fix. Check len(parts) before accessing parts[1]. If split produced fewer than 2 parts, there was no "@" — handle it instead of crashing.', email: '"no-at-sign"', parts: '["no-at-sign"]', terminal: [{ cls: "output", text: "def get_domain(email):" }, { cls: "output", text: '    parts = email.split("@")' }, { cls: "prompt", text: "    if len(parts) < 2:" }, { cls: "prompt", text: '        return "invalid email"' }, { cls: "output", text: "    return parts[1].lower()" }], status: "done", activeCmd: null }
+];
+
+let current = 0;
+const cmdIds = ["cmd-p", "cmd-n", "cmd-c", "cmd-q"];
+
+function render() {
+  const s = steps[current];
+  document.getElementById("step-counter").textContent = `Step ${current + 1} of ${steps.length}`;
+
+  const badge = document.getElementById("status-badge");
+  badge.className = `badge ${s.status}`;
+  badge.textContent = s.status;
+
+  const html = codeLines.map((line, i) => {
+    if (line === "") return '<span class="code-line"> </span>';
+    let cls = "code-line";
+    if (i === s.line && s.status !== "crashed") cls = "code-line active";
+    if (i === s.crashLine) cls = "code-line crashed";
+    const escaped = line.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    return `<span class="${cls}">${escaped}</span>`;
+  }).join("\n");
+  document.getElementById("code-display").innerHTML = html;
+
+  document.getElementById("explanation").textContent = s.explanation;
+  document.getElementById("state-email").textContent = s.email;
+  document.getElementById("state-parts").textContent = s.parts;
+
+  const termEl = document.getElementById("terminal");
+  termEl.innerHTML = s.terminal.length === 0
+    ? '<span class="terminal-line" style="color:#444">— not started yet —</span>'
+    : s.terminal.map(t => `<span class="terminal-line ${t.cls}">${t.text}</span>`).join("\n");
+
+  cmdIds.forEach(id => {
+    document.getElementById(id).className = id === s.activeCmd ? "pdb-cmd active-cmd" : "pdb-cmd";
+  });
+
+  document.getElementById("btn-prev").disabled = current === 0;
+  document.getElementById("btn-next").disabled = current === steps.length - 1;
+}
+
+function move(dir) {
+  current = Math.max(0, Math.min(steps.length - 1, current + dir));
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
